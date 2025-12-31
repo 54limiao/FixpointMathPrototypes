@@ -11,8 +11,12 @@ def cos_similarity(a, b):
 def mse_error(a, b):
     return np.mean((a - b) ** 2)
 
-def quantize_f32i16(x):
-    max = np.max(np.abs(x))
+def quantize_f32i16(x, scale=None):
+    if scale is None:
+        max = np.max(np.abs(x))
+    else:
+        max = scale
+        x = np.clip(x, -max, max)
     largest_exp2 = np.ceil(np.log2(max + 1e-20))
     shift = (31 - largest_exp2).astype(np.int32)
     multiplier = np.minimum(max * 2.0**shift, np.iinfo(np.int32).max).astype(np.int32)
@@ -46,12 +50,13 @@ def precompute_softmax(multiplier, shift, lut_length):
     shift -= 1
     exp2_lut = np.exp2(np.linspace(0, 1, lut_length).astype(np.float32))
     # we can only use 10bit for lut index, and 10 bit for lut value :(
-    exp2_lut_i32 = np.int32(np.clip((exp2_lut * (1 << 9)).astype(np.int64), 0, 1023))
+    exp2_lut_i32 = np.int32(np.clip((exp2_lut * (1 << 9) + 0.5).astype(np.int64), 0, 1023))
     return multiplier, shift, exp2_lut_i32
 
 def softmax_fixed_point_test(x, multiplier, shift):
     LOOKUP_BIT_LENGTH = 10
     SUMMATION_SHIFT = 10
+    DIVITON_SHIFT = 6
     multiplier, shift, exp2_lut_i32 = precompute_softmax(multiplier, shift, 2 ** LOOKUP_BIT_LENGTH)
 
     x_max = np.max(x)
@@ -61,14 +66,15 @@ def softmax_fixed_point_test(x, multiplier, shift):
     x_k = x_int32 >> LOOKUP_BIT_LENGTH
     x_fract = x_int32 & ((1 << LOOKUP_BIT_LENGTH) - 1)
     x_exp = exp2_lut_i32[x_fract]
-    # softmax is neg exp calculation, so x_k is always negative, and use 12 as summation shift to avoid overflow
+    # softmax is neg exp calculation, so x_k is always negative, and use 10 as summation shift to avoid overflow
     x_exp = x_exp << SUMMATION_SHIFT
     x_exp_i32 = x_exp >> (-x_k)
-    x_exp_sum = np.sum(x_exp_i32)
+    # div shift to improve one by sum precision
+    x_exp_sum = np.sum(x_exp_i32) >> DIVITON_SHIFT
     x_one_by_exp_sum = ((1 << 31) - 1) // (x_exp_sum)
 
-    return dequantize(x_exp, x_one_by_exp_sum,  31 - x_k)
-    # return dequantize(x_exp_i32, x_one_by_exp_sum, 31)
+    return dequantize(x_exp, x_one_by_exp_sum,  31 - x_k + DIVITON_SHIFT)
+    # return dequantize(x_exp_i32, x_one_by_exp_sum, 31 + DIVITON_SHIFT)
 
 def softmax_fixed_point_test2(x, multiplier, shift):
     # precompute exp lut
@@ -130,9 +136,9 @@ if __name__ == "__main__":
 # ==================== Softmax Results ====================
 # Softmax F32 (first 5):         [0.0034427  0.         0.00000134 0.40521291 0.00969581]
 # ------------------------------------------------------------
-# Softmax Fixed Test1 (first 5): [0.00344244 0.         0.00000134 0.40523338 0.00969166]
+# Softmax Fixed Test1 (first 5): [0.00344652 0.         0.00000134 0.40522767 0.00969152]
 # Cos Sim (F32 vs Test1):        1.00000000
-# MSE Error (F32 vs Test1):      5.91920686e-12
+# MSE Error (F32 vs Test1):      5.54595989e-12
 # ------------------------------------------------------------
 # Softmax Fixed Test2 (first 5): [0.00317628 0.         0.         0.40603486 0.00952885]
 # Cos Sim (F32 vs Test2):        0.99999950
