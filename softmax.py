@@ -122,3 +122,16 @@ if __name__ == "__main__":
     print(f"Cos Sim (F32 vs Test2):        {cos_similarity(softmax_f32, softmax_fixed_test2):.8f}")
     print(f"MSE Error (F32 vs Test2):      {mse_error(softmax_f32, softmax_fixed_test2):.8e}")
     print("=" * 60)
+
+
+# ==================== Softmax Results ====================
+# Softmax F32 (first 5):         [0.0034427  0.         0.00000134 0.40521291 0.00969581]
+# ------------------------------------------------------------
+# Softmax Fixed Test1 (first 5): [0.00344377 0.         0.00000134 0.40528097 0.00969766]
+# Cos Sim (F32 vs Test1):        0.99999998
+# MSE Error (F32 vs Test1):      2.15317751e-10
+# ------------------------------------------------------------
+# Softmax Fixed Test2 (first 5): [0.00341536 0.         0.         0.40360073 0.00959948]
+# Cos Sim (F32 vs Test2):        0.99999229
+# MSE Error (F32 vs Test2):      7.73658275e-08
+# ============================================================
