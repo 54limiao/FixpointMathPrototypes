@@ -72,14 +72,14 @@ def softmax_fixed_point_test(x, multiplier, shift):
 
 def softmax_fixed_point_test2(x, multiplier, shift):
     # precompute exp lut
-    exp_lut = np.exp(np.linspace(-16, 0, 1024).astype(np.float32))
-    exp_lut_i32 = np.int32(exp_lut * ((1 << 16) - 1))
+    exp_lut = np.exp(np.linspace(-8, 0, 1024).astype(np.float32))
+    exp_lut_i32 = np.clip(exp_lut * (1 << 10) + 0.5, 0, 1023).astype(np.int32)
 
     x_max = np.max(x)
     # numpy do not support saturate directly, so we use clip
     diff = np.clip(x.astype(np.int32) - x_max, np.iinfo(np.int16).min, np.iinfo(np.int16).max)
-    # quantize x - x_max to [-16, 0]
-    x_i32 = quantize_i16i32(diff, multiplier, shift - 6) + 1023
+    # quantize x - x_max to [-8, 0]
+    x_i32 = quantize_i16i32(diff, multiplier, shift - 7) + 1023
     x_i32 = np.clip(x_i32, 0, 1023)
     x_lut_0 = exp_lut_i32[x_i32]
     sum_exp = np.sum(x_lut_0.astype(np.int32))
@@ -134,7 +134,7 @@ if __name__ == "__main__":
 # Cos Sim (F32 vs Test1):        1.00000000
 # MSE Error (F32 vs Test1):      5.91920686e-12
 # ------------------------------------------------------------
-# Softmax Fixed Test2 (first 5): [0.00341536 0.         0.         0.40360073 0.00959948]
-# Cos Sim (F32 vs Test2):        0.99999229
-# MSE Error (F32 vs Test2):      7.73658275e-08
+# Softmax Fixed Test2 (first 5): [0.00317628 0.         0.         0.40603486 0.00952885]
+# Cos Sim (F32 vs Test2):        0.99999950
+# MSE Error (F32 vs Test2):      1.28280958e-08
 # ============================================================
