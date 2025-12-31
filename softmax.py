@@ -83,7 +83,7 @@ def softmax_fixed_point_test2(x, multiplier, shift):
     x_i32 = np.clip(x_i32, 0, 1023)
     x_lut_0 = exp_lut_i32[x_i32]
     sum_exp = np.sum(x_lut_0.astype(np.int32))
-    x_one_by_exp_sum = (1 << 31) // sum_exp
+    x_one_by_exp_sum = ((1 << 31) - 1) // sum_exp
 
     return dequantize(x_lut_0, x_one_by_exp_sum, 31)
 
