@@ -45,12 +45,13 @@ def precompute_softmax(multiplier, shift, lut_length):
     multiplier = np.int32(log2e * multiplier / 2.0 + 0.5)
     shift -= 1
     exp2_lut = np.exp2(np.linspace(0, 1, lut_length).astype(np.float32))
-    exp2_lut_i32 = np.int32(np.clip((exp2_lut * (1 << 30)).astype(np.int64), np.iinfo(np.int32).min, np.iinfo(np.int32).max))
+    # we can only use 10bit for lut index, and 10 bit for lut value :(
+    exp2_lut_i32 = np.int32(np.clip((exp2_lut * (1 << 9)).astype(np.int64), 0, 1023))
     return multiplier, shift, exp2_lut_i32
 
 def softmax_fixed_point_test(x, multiplier, shift):
     LOOKUP_BIT_LENGTH = 10
-    SUMMATION_SHIFT = 12
+    SUMMATION_SHIFT = 10
     multiplier, shift, exp2_lut_i32 = precompute_softmax(multiplier, shift, 2 ** LOOKUP_BIT_LENGTH)
 
     x_max = np.max(x)
@@ -61,11 +62,13 @@ def softmax_fixed_point_test(x, multiplier, shift):
     x_fract = x_int32 & ((1 << LOOKUP_BIT_LENGTH) - 1)
     x_exp = exp2_lut_i32[x_fract]
     # softmax is neg exp calculation, so x_k is always negative, and use 12 as summation shift to avoid overflow
-    x_exp_i32 = x_exp >> (-x_k + SUMMATION_SHIFT)
+    x_exp = x_exp << SUMMATION_SHIFT
+    x_exp_i32 = x_exp >> (-x_k)
     x_exp_sum = np.sum(x_exp_i32)
     x_one_by_exp_sum = ((1 << 31) - 1) // (x_exp_sum)
 
-    return dequantize(x_exp, x_one_by_exp_sum, SUMMATION_SHIFT + 31 - x_k)
+    return dequantize(x_exp, x_one_by_exp_sum,  31 - x_k)
+    # return dequantize(x_exp_i32, x_one_by_exp_sum, 31)
 
 def softmax_fixed_point_test2(x, multiplier, shift):
     # precompute exp lut
@@ -127,9 +130,9 @@ if __name__ == "__main__":
 # ==================== Softmax Results ====================
 # Softmax F32 (first 5):         [0.0034427  0.         0.00000134 0.40521291 0.00969581]
 # ------------------------------------------------------------
-# Softmax Fixed Test1 (first 5): [0.00344377 0.         0.00000134 0.40528097 0.00969766]
-# Cos Sim (F32 vs Test1):        0.99999998
-# MSE Error (F32 vs Test1):      2.15317751e-10
+# Softmax Fixed Test1 (first 5): [0.00344244 0.         0.00000134 0.40523338 0.00969166]
+# Cos Sim (F32 vs Test1):        1.00000000
+# MSE Error (F32 vs Test1):      5.91920686e-12
 # ------------------------------------------------------------
 # Softmax Fixed Test2 (first 5): [0.00341536 0.         0.         0.40360073 0.00959948]
 # Cos Sim (F32 vs Test2):        0.99999229
