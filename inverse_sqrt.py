@@ -74,7 +74,6 @@ def inverse_sqrt_fixed_point_test0(x, multiplier, shift):
     largest_pow2 = largest_pow2 - (largest_pow2 >> 1)
     debruijn_mult = 0x06EB14F9
     idx = ((largest_pow2 * debruijn_mult) >> 27) & 0x1F
-    # print("DeBruijn Table:", DEBRUIJN_TABLE)
     largest_bit_pos = DEBRUIJN_TABLE[idx]
     x_norm = quantize_i32(x_int32, 0xFFFFFFFF, 24 + largest_bit_pos)
     x_inv_sqrt_lut = INV_SQERT_LUT[x_norm]
