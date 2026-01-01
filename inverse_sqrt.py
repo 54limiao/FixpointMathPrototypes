@@ -53,9 +53,14 @@ def dequantize(x, multiplier, shift):
 
 
 def inverse_sqrt_fixed_point_test0(x, multiplier, shift):
-    # precompute the inverse sqrt lookup table
-    inv_sqrt_lut = 1.0 / np.sqrt(np.linspace(0.0, 4.0, 1024).astype(np.float32))
-    inv_sqrt_lut = np.clip(inv_sqrt_lut * (1 << 10) + 0.5, 0, 1023).astype(np.int16)
+    # precompute the lookup table
+    INV_SQERT_LUT = 1.0 / np.sqrt(np.linspace(0.0, 4.0, 1024).astype(np.float32))
+    INV_SQERT_LUT = np.clip(INV_SQERT_LUT * (1 << 10) + 0.5, 0, 1023).astype(np.int16)
+    DEBRUIJN_TABLE = np.array([
+         0,  1, 16,  2, 29, 17,  3, 22, 30, 20, 18, 11, 13,  4,  7, 23,
+        31, 15, 28, 21, 19, 10, 12,  6, 14, 27,  9,  5, 26,  8, 25, 24,
+    ])
+    DEBRUIJN_TABLE = DEBRUIJN_TABLE >> 1 << 1
 
     # x^-0.5 = (2**2n * m)^-0.5 = 2**-n * m^-0.5 where  1 <= m < 4
     # -n is integer, m^-0.5 can be computed by lut\
@@ -69,15 +74,10 @@ def inverse_sqrt_fixed_point_test0(x, multiplier, shift):
     largest_pow2 = largest_pow2 - (largest_pow2 >> 1)
     debruijn_mult = 0x06EB14F9
     idx = ((largest_pow2 * debruijn_mult) >> 27) & 0x1F
-    DEBRUIJN_TABLE = np.array([
-         0,  1, 16,  2, 29, 17,  3, 22, 30, 20, 18, 11, 13,  4,  7, 23,
-        31, 15, 28, 21, 19, 10, 12,  6, 14, 27,  9,  5, 26,  8, 25, 24,
-    ])
-    DEBRUIJN_TABLE = DEBRUIJN_TABLE >> 1 << 1
     # print("DeBruijn Table:", DEBRUIJN_TABLE)
     largest_bit_pos = DEBRUIJN_TABLE[idx]
     x_norm = quantize_i32(x_int32, 0xFFFFFFFF, 24 + largest_bit_pos)
-    x_inv_sqrt_lut = inv_sqrt_lut[x_norm]
+    x_inv_sqrt_lut = INV_SQERT_LUT[x_norm]
     x_inv_sqrt = dequantize(x_inv_sqrt_lut, 0xFFFFFFFF, 34 + (largest_bit_pos >> 1))
 
     return x_inv_sqrt
